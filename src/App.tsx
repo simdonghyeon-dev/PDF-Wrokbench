@@ -133,7 +133,6 @@ export default function App() {
   const rangeResult = selectedDocument
     ? parsePageRange(pageRange, selectedDocument.pageCount)
     : { pages: [] };
-
   const sourcePages = selectedDocument ? createPageItems(selectedDocument) : [];
   const selectedSourcePages = selectedDocument
     ? pageRange.trim()
@@ -143,9 +142,9 @@ export default function App() {
   const uploadedPageCount = documents.reduce((sum, document) => sum + document.pageCount, 0);
   const selectionSummary = selectedDocument
     ? pageRange.trim()
-      ? `${selectedSourcePages.length}페이지 선택됨`
-      : `범위 미입력: 전체 ${selectedDocument.pageCount}페이지 선택`
-    : "PDF를 먼저 업로드하세요";
+      ? `${selectedSourcePages.length} pages selected`
+      : `No range entered: all ${selectedDocument.pageCount} pages selected`
+    : "Upload a PDF first";
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -243,7 +242,7 @@ export default function App() {
 
   function getPagesFromSelectedSource(): PdfPageItem[] | null {
     if (!selectedDocument) {
-      setMessages(["먼저 PDF를 업로드하세요."]);
+      setMessages(["Upload a PDF first."]);
       return null;
     }
 
@@ -253,7 +252,7 @@ export default function App() {
     }
 
     if (selectedSourcePages.length === 0) {
-      setMessages(["결과물에 넣을 페이지가 없습니다."]);
+      setMessages(["There are no pages to add to the output."]);
       return null;
     }
 
@@ -303,22 +302,22 @@ export default function App() {
               <Layers className="h-6 w-6" aria-hidden="true" />
             </div>
             <h1 className="text-3xl font-bold tracking-normal text-stone-950 sm:text-4xl">
-              PDF 페이지 작업대
+              Client PDF Workbench
             </h1>
             <p className="mt-2 max-w-2xl text-base text-stone-600">
-              PDF를 올리고 필요한 페이지만 남긴 뒤 순서를 바꿔 하나의 PDF로 저장합니다.
-              모든 처리는 이 브라우저 안에서만 진행됩니다.
+              Upload PDFs, keep only the pages you need, reorder them, then download one
+              finished PDF. Everything stays in this browser.
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-sm font-semibold text-stone-700">
             <span className="rounded-full border border-stone-300 bg-white px-3 py-1.5">
-              업로드 {documents.length}개
+              Uploaded {documents.length}
             </span>
             <span className="rounded-full border border-stone-300 bg-white px-3 py-1.5">
-              원본 {uploadedPageCount}페이지
+              Source {uploadedPageCount} pages
             </span>
             <span className="rounded-full border border-stone-300 bg-white px-3 py-1.5">
-              결과 {workspacePages.length}페이지
+              Output {workspacePages.length} pages
             </span>
           </div>
         </header>
@@ -347,9 +346,9 @@ export default function App() {
                 <UploadCloud className="h-6 w-6" aria-hidden="true" />
               </div>
               <div>
-                <h2 className="text-lg font-bold text-stone-950">PDF 업로드</h2>
+                <h2 className="text-lg font-bold text-stone-950">Upload PDFs</h2>
                 <p className="mt-1 text-sm text-stone-600">
-                  PDF 파일을 끌어다 놓거나, 내 기기에서 선택하세요.
+                  Drop one or more PDF files here, or choose them from your device.
                 </p>
               </div>
             </div>
@@ -360,7 +359,7 @@ export default function App() {
                 className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
               >
                 <UploadCloud className="h-4 w-4" aria-hidden="true" />
-                PDF 선택
+                Choose PDFs
               </button>
               {documents.length > 0 && (
                 <button
@@ -369,7 +368,7 @@ export default function App() {
                   className="inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-sm font-bold text-stone-700 transition hover:bg-stone-100 focus:outline-none focus:ring-2 focus:ring-stone-400 focus:ring-offset-2"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
-                  전체 비우기
+                  Clear all
                 </button>
               )}
             </div>
@@ -377,7 +376,7 @@ export default function App() {
           {isLoadingFiles && (
             <div className="mt-4 flex items-center gap-2 rounded-lg bg-stone-100 px-3 py-2 text-sm font-semibold text-stone-700">
               <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
-              PDF를 읽고 페이지를 준비하는 중
+              Reading PDFs and preparing pages
             </div>
           )}
           {messages.length > 0 && (
@@ -393,9 +392,9 @@ export default function App() {
           <section className="space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-xl font-bold text-stone-950">결과 PDF 페이지</h2>
+                <h2 className="text-xl font-bold text-stone-950">Output PDF pages</h2>
                 <p className="mt-1 text-sm text-stone-600">
-                  카드 전체를 잡고 끌어서 순서를 바꾸고, 필요 없는 페이지는 삭제하세요.
+                  Drag an entire card to reorder. Delete any pages you do not want in the final PDF.
                 </p>
               </div>
               <button
@@ -409,7 +408,7 @@ export default function App() {
                 ) : (
                   <Download className="h-4 w-4" aria-hidden="true" />
                 )}
-                PDF 다운로드
+                Download PDF
               </button>
             </div>
 
@@ -438,20 +437,20 @@ export default function App() {
             ) : (
               <EmptyState
                 icon={<FileText className="h-7 w-7" aria-hidden="true" />}
-                title="결과 페이지가 없습니다"
-                body="PDF를 업로드하면 페이지가 여기에 표시됩니다. 특정 페이지만 필요하면 오른쪽에서 범위를 지정해 교체하세요."
+                title="No output pages yet"
+                body="Upload PDFs to start. To split a PDF, choose a source PDF and replace the output with only the range you need."
               />
             )}
           </section>
 
           <aside className="h-fit rounded-lg border border-stone-200 bg-white p-4 shadow-sm">
-            <h2 className="text-lg font-bold text-stone-950">페이지 가져오기</h2>
+            <h2 className="text-lg font-bold text-stone-950">Add pages</h2>
             <p className="mt-1 text-sm text-stone-600">
-              선택한 PDF에서 전체 또는 특정 범위의 페이지만 결과물에 넣습니다.
+              Use all pages from the selected PDF, or enter a range to use only specific pages.
             </p>
 
             <label className="mt-5 block text-sm font-bold text-stone-800" htmlFor="source-document">
-              가져올 PDF
+              Source PDF
             </label>
             <select
               id="source-document"
@@ -465,7 +464,7 @@ export default function App() {
               className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             >
               {documents.length === 0 ? (
-                <option value="">PDF를 업로드하세요</option>
+                <option value="">Upload a PDF</option>
               ) : (
                 documents.map((document) => (
                   <option key={document.id} value={document.id}>
@@ -481,13 +480,13 @@ export default function App() {
                   {selectedDocument.name}
                 </p>
                 <p className="mt-1">
-                  원본 {selectedDocument.pageCount}페이지 / {formatBytes(selectedDocument.bytes.byteLength)}
+                  Source {selectedDocument.pageCount} pages / {formatBytes(selectedDocument.bytes.byteLength)}
                 </p>
               </div>
             )}
 
             <label className="mt-5 block text-sm font-bold text-stone-800" htmlFor="page-range">
-              페이지 범위
+              Page range
             </label>
             <input
               id="page-range"
@@ -503,9 +502,7 @@ export default function App() {
             {rangeResult.error ? (
               <p className="mt-2 text-sm font-medium text-red-700">{rangeResult.error}</p>
             ) : (
-              <p className="mt-2 text-sm text-stone-500">
-                {selectionSummary}
-              </p>
+              <p className="mt-2 text-sm text-stone-500">{selectionSummary}</p>
             )}
 
             <div className="mt-5 grid gap-2">
@@ -516,7 +513,7 @@ export default function App() {
                 className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-3 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:cursor-not-allowed disabled:bg-stone-400"
               >
                 <Replace className="h-4 w-4" aria-hidden="true" />
-                결과를 선택 페이지로 교체
+                Replace output with selected pages
               </button>
               <button
                 type="button"
@@ -525,14 +522,14 @@ export default function App() {
                 className="inline-flex items-center justify-center gap-2 rounded-lg border border-stone-300 px-3 py-2.5 text-sm font-bold text-stone-700 transition hover:bg-stone-100 focus:outline-none focus:ring-2 focus:ring-stone-400 disabled:cursor-not-allowed disabled:text-stone-400"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                선택 페이지를 결과 뒤에 추가
+                Append selected pages to output
               </button>
             </div>
 
             <div className="mt-5 rounded-lg border border-stone-200 bg-stone-50 p-3 text-sm text-stone-600">
               <p>
-                범위를 비워두면 선택한 PDF 전체를 사용합니다. 예를 들어 2-4, 7을 입력하면
-                2, 3, 4, 7페이지만 가져옵니다.
+                Leave the range empty to use every page from the selected PDF. Enter
+                2-4, 7 to use pages 2, 3, 4, and 7 only.
               </p>
             </div>
           </aside>
