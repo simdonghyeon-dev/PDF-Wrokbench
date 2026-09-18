@@ -1,4 +1,9 @@
 import { PDFDocument } from "pdf-lib";
+import * as pdfjsLib from "pdfjs-dist";
+import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import JSZip from "jszip";
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc;
 
 export type LoadedPdf = {
   id: string;
@@ -20,6 +25,8 @@ export type PageRangeResult = {
   pages: number[];
   error?: string;
 };
+
+export type ExportFormat = "pdf" | "png" | "jpg";
 
 export async function loadPdfFile(file: File): Promise<LoadedPdf> {
   const isPdf =
@@ -168,6 +175,10 @@ export function downloadPdf(bytes: Uint8Array, fileName: string): void {
   const downloadBuffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(downloadBuffer).set(bytes);
   const blob = new Blob([downloadBuffer], { type: "application/pdf" });
+  downloadFileBlob(blob, fileName);
+}
+
+export function downloadFileBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
 
@@ -178,6 +189,117 @@ export function downloadPdf(bytes: Uint8Array, fileName: string): void {
   link.remove();
 
   window.setTimeout(() => URL.revokeObjectURL(url), 500);
+}
+
+export async function renderPageToImageBlob(
+  pageItem: PdfPageItem,
+  format: "png" | "jpg",
+  scale: number = 2.0,
+): Promise<Blob> {
+  const loadingTask = pdfjsLib.getDocument({
+    data: new Uint8Array(pageItem.bytes.slice(0)),
+    useWorkerFetch: false,
+  });
+  const pdf = await loadingTask.promise;
+  const page = await pdf.getPage(pageItem.pageIndex + 1);
+  const viewport = page.getViewport({ scale });
+
+  const canvas = document.createElement("canvas");
+  canvas.width = viewport.width;
+  canvas.height = viewport.height;
+  const context = canvas.getContext("2d");
+
+  if (!context) {
+    await pdf.destroy();
+    throw new Error("Could not create canvas context for image export.");
+  }
+
+  if (format === "jpg") {
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  await page.render({ canvas, canvasContext: context, viewport }).promise;
+  await pdf.destroy();
+
+  const mimeType = format === "jpg" ? "image/jpeg" : "image/png";
+  const quality = format === "jpg" ? 0.92 : undefined;
+
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob) {
+          resolve(blob);
+        } else {
+          reject(new Error("Failed to convert page to image."));
+        }
+      },
+      mimeType,
+      quality,
+    );
+  });
+}
+
+export async function exportOutputFiles(
+  pages: PdfPageItem[],
+  format: ExportFormat,
+  baseFileName: string,
+  onProgress?: (current: number, total: number) => void,
+): Promise<void> {
+  if (pages.length === 0) {
+    throw new Error("Add at least one page before downloading.");
+  }
+
+  const cleanBaseName = baseFileName.replace(/\.pdf$/i, "");
+
+  if (format === "pdf") {
+    onProgress?.(0, 1);
+    const bytes = await mergePdfPages(pages);
+    onProgress?.(1, 1);
+    downloadPdf(bytes, `${cleanBaseName}.pdf`);
+    return;
+  }
+
+  if (pages.length === 1) {
+    onProgress?.(0, 1);
+    const blob = await renderPageToImageBlob(pages[0], format);
+    onProgress?.(1, 1);
+    downloadFileBlob(blob, `${cleanBaseName}.${format}`);
+    return;
+  }
+
+  const zip = new JSZip();
+
+  for (let i = 0; i < pages.length; i += 1) {
+    onProgress?.(i, pages.length);
+    const blob = await renderPageToImageBlob(pages[i], format);
+    const pageNumStr = String(i + 1).padStart(2, "0");
+    const fileName = `${cleanBaseName}-page-${pageNumStr}.${format}`;
+    zip.file(fileName, blob);
+  }
+
+  onProgress?.(pages.length, pages.length);
+  const zipBlob = await zip.generateAsync({ type: "blob" });
+  downloadFileBlob(zipBlob, `${cleanBaseName}-images.zip`);
+}
+
+export async function exportSinglePage(
+  pageItem: PdfPageItem,
+  format: ExportFormat,
+): Promise<void> {
+  const cleanName = pageItem.fileName.replace(/\.pdf$/i, "");
+  const baseName = `${cleanName}-page-${pageItem.pageNumber}`;
+
+  if (format === "pdf") {
+    const bytes = await extractPdfPages(
+      { id: pageItem.documentId, name: pageItem.fileName, bytes: pageItem.bytes, pageCount: 0 },
+      [pageItem.pageIndex],
+    );
+    downloadPdf(bytes, `${baseName}.pdf`);
+  } else {
+    const blob = await renderPageToImageBlob(pageItem, format);
+    downloadFileBlob(blob, `${baseName}.${format}`);
+  }
 }
 
 function isPageInBounds(page: number, pageCount: number): boolean {

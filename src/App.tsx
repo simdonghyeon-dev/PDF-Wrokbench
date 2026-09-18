@@ -31,10 +31,11 @@ import {
 import PdfThumbnail from "./components/PdfThumbnail";
 import {
   createPageItems,
-  downloadPdf,
+  ExportFormat,
+  exportOutputFiles,
+  exportSinglePage,
   LoadedPdf,
   loadPdfFile,
-  mergePdfPages,
   parsePageRange,
   PdfPageItem,
 } from "./utils/pdfHandler";
@@ -61,10 +62,12 @@ function SortablePageCard({
   page,
   index,
   onDelete,
+  onExportSingle,
 }: {
   page: PdfPageItem;
   index: number;
   onDelete: (id: string) => void;
+  onExportSingle: (page: PdfPageItem, format: ExportFormat) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: page.id });
@@ -89,15 +92,36 @@ function SortablePageCard({
           <GripVertical className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="truncate text-xs font-bold text-stone-800">Output #{index + 1}</span>
         </div>
-        <button
-          type="button"
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={() => onDelete(page.id)}
-          aria-label={`Delete ${page.fileName} page ${page.pageNumber}`}
-          className="rounded-md p-1.5 text-stone-500 transition hover:bg-red-50 hover:text-red-700 focus:outline-none focus:ring-2 focus:ring-red-500"
-        >
-          <Trash2 className="h-4 w-4" aria-hidden="true" />
-        </button>
+        <div className="flex items-center gap-1">
+          <select
+            aria-label={`Export page ${index + 1}`}
+            onPointerDown={(event) => event.stopPropagation()}
+            onChange={(e) => {
+              if (e.target.value) {
+                onExportSingle(page, e.target.value as ExportFormat);
+                e.target.value = "";
+              }
+            }}
+            defaultValue=""
+            className="rounded border border-stone-200 bg-stone-50 px-1.5 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-100 focus:outline-none"
+          >
+            <option value="" disabled>
+              Save as...
+            </option>
+            <option value="png">PNG (.png)</option>
+            <option value="jpg">JPG (.jpg)</option>
+            <option value="pdf">PDF (.pdf)</option>
+          </select>
+          <button
+            type="button"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => onDelete(page.id)}
+            aria-label={`Delete ${page.fileName} page ${page.pageNumber}`}
+            className="rounded-md p-1.5 text-stone-500 transition hover:bg-red-50 hover:text-red-700 focus:outline-none focus:ring-2 focus:ring-red-500"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       </div>
       <div className="p-2">
         <PdfThumbnail
@@ -119,6 +143,8 @@ export default function App() {
   const [workspacePages, setWorkspacePages] = useState<PdfPageItem[]>([]);
   const [selectedDocumentId, setSelectedDocumentId] = useState<string>("");
   const [pageRange, setPageRange] = useState("");
+  const [exportFormat, setExportFormat] = useState<ExportFormat>("pdf");
+  const [progressText, setProgressText] = useState<string>("");
   const [messages, setMessages] = useState<string[]>([]);
   const [isDraggingUpload, setIsDraggingUpload] = useState(false);
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
@@ -280,16 +306,49 @@ export default function App() {
   }
 
   async function handleDownload() {
+    if (workspacePages.length === 0) {
+      return;
+    }
+
     setIsProcessing(true);
     setMessages([]);
+    setProgressText("Preparing...");
 
     try {
-      const bytes = await mergePdfPages(workspacePages);
-      downloadPdf(bytes, makeOutputName(workspacePages));
+      await exportOutputFiles(
+        workspacePages,
+        exportFormat,
+        makeOutputName(workspacePages),
+        (current, total) => {
+          if (exportFormat === "pdf") {
+            setProgressText("Merging PDF...");
+          } else if (total > 1) {
+            setProgressText(`Converting image ${current}/${total}...`);
+          } else {
+            setProgressText("Converting image...");
+          }
+        },
+      );
     } catch (error) {
-      setMessages([error instanceof Error ? error.message : "Unable to create the PDF."]);
+      setMessages([error instanceof Error ? error.message : "Unable to export file."]);
     } finally {
       setIsProcessing(false);
+      setProgressText("");
+    }
+  }
+
+  async function handleExportSinglePage(page: PdfPageItem, format: ExportFormat) {
+    setIsProcessing(true);
+    setMessages([]);
+    setProgressText(`Saving ${format.toUpperCase()}...`);
+
+    try {
+      await exportSinglePage(page, format);
+    } catch (error) {
+      setMessages([error instanceof Error ? error.message : "Unable to export page."]);
+    } finally {
+      setIsProcessing(false);
+      setProgressText("");
     }
   }
 
@@ -305,8 +364,7 @@ export default function App() {
               Client PDF Workbench
             </h1>
             <p className="mt-2 max-w-2xl text-base text-stone-600">
-              Upload PDFs, keep only the pages you need, reorder them, then download one
-              finished PDF. Everything stays in this browser.
+              Upload PDFs, keep only the pages you need, reorder them, then download as PDF or high-quality images (PNG/JPG). Everything stays in this browser.
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-sm font-semibold text-stone-700">
@@ -392,25 +450,76 @@ export default function App() {
           <section className="space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-xl font-bold text-stone-950">Output PDF pages</h2>
+                <h2 className="text-xl font-bold text-stone-950">Output pages</h2>
                 <p className="mt-1 text-sm text-stone-600">
-                  Drag an entire card to reorder. Delete any pages you do not want in the final PDF.
+                  Drag an entire card to reorder. Delete any pages you do not want in the output.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleDownload}
-                disabled={workspacePages.length === 0 || isProcessing}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-stone-950 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-stone-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-stone-400"
-              >
-                {isProcessing ? (
-                  <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                )}
-                Download PDF
-              </button>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-lg border border-stone-300 bg-stone-100 p-1 text-xs font-bold text-stone-700">
+                  <button
+                    type="button"
+                    onClick={() => setExportFormat("pdf")}
+                    className={`rounded-md px-3 py-1.5 transition ${
+                      exportFormat === "pdf"
+                        ? "bg-white text-stone-900 shadow-sm"
+                        : "text-stone-600 hover:text-stone-900"
+                    }`}
+                  >
+                    PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExportFormat("png")}
+                    className={`rounded-md px-3 py-1.5 transition ${
+                      exportFormat === "png"
+                        ? "bg-white text-stone-900 shadow-sm"
+                        : "text-stone-600 hover:text-stone-900"
+                    }`}
+                  >
+                    PNG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExportFormat("jpg")}
+                    className={`rounded-md px-3 py-1.5 transition ${
+                      exportFormat === "jpg"
+                        ? "bg-white text-stone-900 shadow-sm"
+                        : "text-stone-600 hover:text-stone-900"
+                    }`}
+                  >
+                    JPG
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  disabled={workspacePages.length === 0 || isProcessing}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-stone-950 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-stone-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-stone-400"
+                >
+                  {isProcessing ? (
+                    <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  {isProcessing
+                    ? (progressText || "Processing...")
+                    : exportFormat === "pdf"
+                    ? "Download PDF"
+                    : workspacePages.length > 1
+                    ? `Download ${exportFormat.toUpperCase()} (ZIP)`
+                    : `Download ${exportFormat.toUpperCase()}`}
+                </button>
+              </div>
             </div>
+
+            {exportFormat !== "pdf" && workspacePages.length > 1 && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800">
+                Multi-page image export selected: all {workspacePages.length} pages will be downloaded inside a single .zip file.
+              </div>
+            )}
 
             {workspacePages.length > 0 ? (
               <DndContext
@@ -429,6 +538,7 @@ export default function App() {
                         page={page}
                         index={index}
                         onDelete={removeWorkspacePage}
+                        onExportSingle={handleExportSinglePage}
                       />
                     ))}
                   </div>
